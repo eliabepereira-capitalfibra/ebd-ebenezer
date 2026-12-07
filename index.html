@@ -254,8 +254,10 @@ const PERM={master:null,secretaria:['relatorios','painel','chamada','mensagens',
 let sess=null;try{sess=JSON.parse(localStorage.getItem('ebd-sess')||sessionStorage.getItem('ebd-sess')||'null')}catch(e){}
 const b64e=u=>btoa(String.fromCharCode(...u));const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function hashPw(pw,saltB64){const salt=saltB64?b64d(saltB64):crypto.getRandomValues(new Uint8Array(16));const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},key,256);return{salt:b64e(salt),hash:b64e(new Uint8Array(bits))}}
-const authOn=()=>MODE==='live';
-const me=()=>{if(!authOn())return{id:'demo',nome:'Demonstração',perfil:'master'};if(!sess)return null;const u=S.usuarios.find(x=>x.id===sess.uid);return u&&u.ativo!==false&&(!sess.ate||sess.ate>Date.now())?u:null};
+const SUPA={url:'https://riflzeinjkrmmgyhbfte.supabase.co',key:'sb_publishable_wzde-QEieHUgSaTqyLaseQ_F-tbztRT'};
+let sb=null,sbUser=null,wasActive=null;
+const authOn=()=>MODE==='live'||MODE==='supa';
+const me=()=>{if(!authOn())return{id:'demo',nome:'Demonstração',perfil:'master'};if(MODE==='supa'){if(!sbUser)return null;const u=S.usuarios.find(x=>x.id===sbUser.id);return u&&u.ativo!==false?u:null}if(!sess)return null;const u=S.usuarios.find(x=>x.id===sess.uid);return u&&u.ativo!==false&&(!sess.ate||sess.ate>Date.now())?u:null};
 const perfil=()=>(me()||{}).perfil||'professor';
 const isMaster=()=>perfil()==='master';
 const pode=v=>{const l=PERM[perfil()];return v==='usuarios'?isMaster():(!l||l.includes(v))};
@@ -338,12 +340,13 @@ const editing=()=>{const a=document.activeElement;return a&&$('#view').contains(
 function schedule(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;if(editing()){dirty=true;return}render()})}
 document.addEventListener('focusout',()=>{if(dirty)setTimeout(()=>{if(!editing()){dirty=false;render()}},0)});
 function render(){
+  if(MODE==='loading'&&!(window.claude&&window.claude.use)){$('#nav').parentElement.style.display='none';$('#userBox').innerHTML='';$('#view').innerHTML='<p class="mute">Carregando…</p>';return}
   $('#igName').textContent='EBD · '+cfg().igreja;nav();showNote();
-  if(MODE==='live'&&!loaded.has('usuarios')){$('#view').innerHTML='<p class="mute">Carregando…</p>';return}
-  if(!me()){$('#view').innerHTML=S.usuarios.length?vLogin():vSetup();return}
+  if(authOn()&&!loaded.has('usuarios')){$('#view').innerHTML='<p class="mute">Carregando…</p>';return}
+  if(!me()){$('#view').innerHTML=MODE==='supa'?(sbUser?vPendente():vLoginSupa()):(S.usuarios.length?vLogin():vSetup());return}
   if(!pode(view)){view=VIEWS.find(([k])=>pode(k))[0];nav()}
   const fn={usuarios:vUsuarios,painel:vPainel,chamada:vChamada,mensagens:vMensagens,pessoas:vPessoas,relatorios:vRelatorios,tesouraria:vTesouraria,revistas:vRevistas,escala:vEscala,ajustes:vAjustes}[view];
-  if(MODE==='live'&&!loaded.has('turmas')){$('#view').innerHTML='<p class="mute">Carregando os dados da EBD…</p>';return}
+  if(authOn()&&!loaded.has('turmas')){$('#view').innerHTML='<p class="mute">Carregando os dados da EBD…</p>';return}
   $('#view').innerHTML=fn();
   if(view==='pessoas')renderLista();
 }
@@ -362,12 +365,22 @@ function vLogin(){return `<div class="login"><img src="logo.png" alt=""><h1>Entr
   <form data-form="login"><label class="f">E-mail<input name="email" type="email" autocomplete="username" required></label><label class="f">Senha<input name="senha" type="password" autocomplete="current-password" required></label>
   <label class="chk"><input type="checkbox" name="lembrar" checked> Manter conectado neste aparelho</label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Entrar</button></form>
   <p class="mute sm">Esqueceu a senha? Peça a um usuário master para redefinir.</p></div>`}
+function vLoginSupa(){const t=st.lTab||'in';const tab=(k,n)=>`<button type="button" data-act="lTab" data-tab="${k}" aria-pressed="${t===k}">${n}</button>`;
+  let body='';
+  if(t==='in')body=`<form data-form="sLogin"><label class="f">E-mail<input name="email" type="email" autocomplete="username" required></label><label class="f">Senha<input name="senha" type="password" autocomplete="current-password" required></label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Entrar</button></form>`;
+  else if(t==='novo')body=`<form data-form="sSignup"><p class="mute sm" style="margin-top:0">Crie sua conta. Depois, um usuário master libera o seu acesso.</p><label class="f">Nome completo<input name="nome" required autocomplete="name"></label><label class="f">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="f">Senha (mínimo 8 caracteres)<input name="senha" type="password" minlength="8" required autocomplete="new-password"></label><label class="f">Repita a senha<input name="senha2" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Criar conta</button></form>`;
+  else body=`<form data-form="sReset"><p class="mute sm" style="margin-top:0">Enviamos um link para você criar uma senha nova.</p><label class="f">E-mail<input name="email" type="email" required autocomplete="username"></label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Enviar link</button></form>`;
+  return `<div class="login"><img src="logo.png" alt=""><h1>${t==='novo'?'Primeiro acesso':t==='reset'?'Esqueci a senha':'Entrar'}</h1><p class="mute">EBD · ${esc(cfg().igreja)}</p><div class="seg" style="justify-content:center">${tab('in','Entrar')}${tab('novo','Primeiro acesso')}${tab('reset','Esqueci a senha')}</div>${body}</div>`}
+function vPendente(){const u=S.usuarios.find(x=>x.id===(sbUser||{}).id);return `<div class="login"><img src="logo.png" alt=""><h1>Aguardando liberação</h1><p>Olá${u&&u.nome?', '+esc(primeiro(u.nome)):''}! Seu cadastro (${esc(sbUser.email)}) foi recebido.</p><p class="mute">Peça a um usuário master para liberar o seu acesso em Usuários. Assim que ele liberar, esta tela atualiza sozinha.</p><div class="row" style="justify-content:center;margin-top:18px"><button class="btn" data-act="recarregar">Já fui liberado</button><button class="btn" data-act="sair">Sair</button></div></div>`}
+function novaSenhaModal(){openModal(`<h2>Criar senha nova</h2><form data-form="sNova"><label class="f">Nova senha (mínimo 8 caracteres)<input name="nova" type="password" minlength="8" required autocomplete="new-password"></label><label class="f">Repita a nova senha<input name="nova2" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="perr"></p><div class="mfoot"><button class="btn pri">Salvar senha</button></div></form>`)}
+const siteUrl=()=>location.href.split('#')[0];
+function trad(e){const m=String((e&&e.message)||e||'');if(/Invalid login/i.test(m))return 'E-mail ou senha incorretos.';if(/not confirmed/i.test(m))return 'Confirme seu e-mail pelo link que enviamos antes de entrar.';if(/already registered|already exists/i.test(m))return 'Este e-mail já tem cadastro. Use "Entrar" ou "Esqueci a senha".';if(/rate limit|too many|security purposes/i.test(m))return 'Muitas tentativas. Aguarde um minuto e tente de novo.';if(/password/i.test(m)&&/least|short|weak/i.test(m))return 'Senha fraca ou curta demais. Use pelo menos 8 caracteres.';return m||'Não foi possível concluir. Tente de novo.'}
 function vSetup(){return `<div class="login"><img src="logo.png" alt=""><h1>Criar usuário master</h1><p class="mute">Ainda não há usuários. O primeiro é o master, que cria os demais.</p>
   <form data-form="setup"><label class="f">Nome<input name="nome" required></label><label class="f">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="f">Senha (mínimo 8 caracteres)<input name="senha" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Criar e entrar</button></form></div>`}
 function vUsuarios(){
   const u=me(),list=[...S.usuarios].sort((a,b)=>(a.perfil===b.perfil?0:a.perfil==='master'?-1:b.perfil==='master'?1:0)||String(a.nome).localeCompare(b.nome,'pt-BR'));
   return `<div class="head"><div><h1>Usuários</h1><p>Quem pode entrar no sistema e o que cada um acessa.</p></div><button class="btn pri" data-act="novoUsuario">Novo usuário</button></div>
-  <div class="grid2"><div class="card"><h2>${list.length} usuário(s)</h2><ul class="list">${list.map(x=>`<li><div class="grow"><b>${esc(x.nome)}</b> ${x.id===u.id?'<span class="pill">você</span>':''} ${x.ativo===false?'<span class="pill warn">desativado</span>':''}<div class="mute sm">${esc(x.email)} · ${PERFIS[x.perfil]||x.perfil}${x.perfil==='professor'?' · '+((x.turmaIds||[]).map(id=>(turma(id)||{}).nome).filter(Boolean).map(esc).join(', ')||'nenhuma turma'):''}${x.ultimoAcesso?' · último acesso '+dBR(x.ultimoAcesso.slice(0,10)):''}</div></div><button class="btn sm" data-act="editUsuario" data-id="${esc(x.id)}">Editar</button></li>`).join('')}</ul></div>
+  <div class="grid2"><div class="card"><h2>${list.length} usuário(s)</h2><ul class="list">${list.map(x=>`<li><div class="grow"><b>${esc(x.nome)}</b> ${x.id===u.id?'<span class="pill">você</span>':''} ${x.ativo===false?`<span class="pill warn">${x.ultimoAcesso?'desativado':'aguardando liberação'}</span>`:''}<div class="mute sm">${esc(x.email)} · ${PERFIS[x.perfil]||x.perfil}${x.perfil==='professor'?' · '+((x.turmaIds||[]).map(id=>(turma(id)||{}).nome).filter(Boolean).map(esc).join(', ')||'nenhuma turma'):''}${x.ultimoAcesso?' · último acesso '+dBR(x.ultimoAcesso.slice(0,10)):''}</div></div><button class="btn sm" data-act="editUsuario" data-id="${esc(x.id)}">Editar</button></li>`).join('')}</ul></div>
   <div class="card"><h2>Perfis</h2><ul class="list"><li><div><b>Master</b><div class="mute sm">Acesso total, inclusive criar usuários e apagar dados.</div></div></li><li><div><b>Secretaria</b><div class="mute sm">Tudo, menos gerenciar usuários e apagar todos os dados.</div></div></li><li><div><b>Professor</b><div class="mute sm">Relatórios, painel, chamada, mensagens e alunos só das turmas escolhidas.</div></div></li></ul>
   <p class="mute sm">As senhas são guardadas criptografadas. O acesso à página continua dependendo também do compartilhamento no Claude.</p></div></div>`;
 }
@@ -377,9 +390,9 @@ function formUsuario(x){
   <label class="f">Nome *<input name="nome" required value="${esc(x.nome)}"></label><label class="f">E-mail *<input name="email" type="email" required value="${esc(x.email)}" autocomplete="off"></label>
   <label class="f">Perfil<select name="perfil" data-perfil ${self?'disabled':''}>${Object.entries(PERFIS).map(([k,n])=>`<option value="${k}" ${x.perfil===k?'selected':''}>${n}</option>`).join('')}</select></label>
   <div id="uTurmas" style="${x.perfil==='professor'?'':'display:none'}"><p class="sm" style="margin:0 0 6px"><b>Turmas que este professor acessa</b></p><div class="chkgrid">${turmasAll().map(t=>`<label class="chk"><input type="checkbox" name="t_${esc(t.id)}" ${(x.turmaIds||[]).includes(t.id)?'checked':''}> ${esc(t.nome)}</label>`).join('')||'<span class="mute sm">Nenhuma turma cadastrada.</span>'}</div></div>
-  <label class="f" style="margin-top:12px">${x.id?'Nova senha (deixe vazio para manter)':'Senha inicial * (mínimo 8 caracteres)'}<input name="senha" type="password" minlength="8" ${x.id?'':'required'} autocomplete="new-password"></label>
+  ${MODE==='supa'&&x.id?(self?'':`<p class="sm" style="margin-top:12px"><button type="button" class="btn sm" data-act="resetSenha" data-email="${esc(x.email)}">Enviar e-mail para criar senha nova</button></p>`):`<label class="f" style="margin-top:12px">${x.id?'Nova senha (deixe vazio para manter)':'Senha inicial * (mínimo 8 caracteres)'}<input name="senha" type="password" minlength="8" ${x.id?'':'required'} autocomplete="new-password"></label>`}
   ${x.id&&!self?`<label class="chk"><input type="checkbox" name="ativo" ${x.ativo!==false?'checked':''}> Usuário ativo (pode entrar)</label>`:''}
-  <div class="mfoot">${x.id&&!self?`<button type="button" class="btn danger" data-act="delUsuario" data-id="${esc(x.id)}">Excluir</button>`:''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Salvar</button></div></form>`);
+  <div class="mfoot">${x.id&&!self?`<button type="button" class="btn danger" data-act="delUsuario" data-id="${esc(x.id)}">${MODE==='supa'?'Remover acesso':'Excluir'}</button>`:''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Salvar</button></div></form>`);
 }
 const turmasAll=()=>[...S.turmas].sort((a,b)=>(a.ordem??99)-(b.ordem??99)||byNome(a,b));
 function minhaConta(){const u=me();openModal(`<h2>Minha conta</h2><p class="mute">${esc(u.nome)} · ${esc(u.email)} · ${PERFIS[u.perfil]}</p><form data-form="senha"><label class="f">Senha atual<input name="atual" type="password" required autocomplete="current-password"></label><label class="f">Nova senha (mínimo 8 caracteres)<input name="nova" type="password" minlength="8" required autocomplete="new-password"></label><label class="f">Repita a nova senha<input name="nova2" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="perr"></p><div class="mfoot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Trocar senha</button></div></form>`)}
@@ -646,7 +659,7 @@ function vAjustes(){
   <button class="btn pri">Salvar ajustes</button></div></div>
   <div><div class="card"><h2 style="margin-bottom:8px">Textos das mensagens</h2><p class="mute">Os modelos de mensagem, com variáveis e prévia, ficam em Mensagens → Modelos. Cada turma pode ter os seus.</p><button type="button" class="btn" data-act="goto" data-v="mensagens" data-tab="mod">Abrir modelos</button></div>
   <div class="card"><h2 style="margin-bottom:8px">Dados</h2><p class="mute sm">${S.turmas.length} turmas · ${S.pessoas.length} pessoas · ${S.aulas.length} chamadas · ${S.msgs.length} mensagens registradas</p>
-  <div class="row">${S.turmas.length?'':'<button type="button" class="btn" data-act="exemplo">Carregar dados de exemplo</button>'}<button type="button" class="btn" data-act="backup">Copiar backup</button>${isMaster()?'<button type="button" class="btn danger" data-act="apagar">Apagar tudo</button>':''}</div></div></div></div></form>`;
+  <div class="row">${S.turmas.length?'':'<button type="button" class="btn" data-act="exemplo">Carregar dados de exemplo</button>'}<button type="button" class="btn" data-act="backup">Copiar backup</button>${isMaster()?'<button type="button" class="btn" data-act="importBackup">Importar backup</button>':''}${isMaster()?'<button type="button" class="btn danger" data-act="apagar">Apagar tudo</button>':''}</div></div></div></div></form>`;
 }
 
 /* ---------- ações ---------- */
@@ -681,10 +694,15 @@ const A={
   promover:async b=>{const p=pessoa(b.dataset.id);if(!p)return;try{await put('pessoas',p.id,{...strip(p),visitas:visitasDe(p),tipo:'aluno',criadoEm:today()});toast(`${primeiro(p.nome)} agora é aluno(a) da turma ${(turma(p.turmaId)||{}).nome||''}!`);if($('#ov').classList.contains('on')&&$('#modal [data-act=promover]'))closeModal()}catch(e){}},
   delPessoa:b=>confirmar(`Excluir ${esc((pessoa(b.dataset.id)||{}).nome)}? O histórico de presença deixa de aparecer.`,async()=>{await del('pessoas',b.dataset.id);toast('Excluído')}),
   verTurma:b=>verTurma(b.dataset.id),
-  sair:()=>{saveSess(null);closeModal();toast('Você saiu');render()},
+  sair:async()=>{closeModal();if(MODE==='supa'){try{await sb.auth.signOut()}catch(e){}location.reload();return}saveSess(null);toast('Você saiu');render()},
+  lTab:b=>{st.lTab=b.dataset.tab;render()},
+  recarregar:()=>loadPerfis(),
+  resetSenha:async b=>{const {error}=await sb.auth.resetPasswordForEmail(b.dataset.email,{redirectTo:siteUrl()});toast(error?trad(error):'E-mail enviado para '+b.dataset.email)},
+  importBackup:()=>openModal(`<h2>Importar backup</h2><p class="mute sm">Cole aqui o texto copiado em "Copiar backup" (de outra versão do sistema). Os registros com o mesmo código são substituídos; nada é apagado.</p><form data-form="importBackup"><textarea name="txt" style="min-height:200px" required></textarea><div class="mfoot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Importar</button></div></form>`),
   minhaConta:()=>minhaConta(),
   novoUsuario:()=>formUsuario(),editUsuario:b=>formUsuario(S.usuarios.find(x=>x.id===b.dataset.id)),
-  delUsuario:b=>{const x=S.usuarios.find(y=>y.id===b.dataset.id);if(!x)return;if(x.perfil==='master'&&S.usuarios.filter(y=>y.perfil==='master'&&y.ativo!==false).length<2){toast('Precisa existir pelo menos um master.');return}confirmar(`Excluir o usuário ${esc(x.nome)}?`,async()=>{await del('usuarios',x.id);toast('Usuário excluído')})},
+  delUsuario:b=>{const x=S.usuarios.find(y=>y.id===b.dataset.id);if(!x)return;if(x.perfil==='master'&&S.usuarios.filter(y=>y.perfil==='master'&&y.ativo!==false).length<2){toast('Precisa existir pelo menos um master.');return}if(MODE==='supa'){confirmar(`Remover o acesso de ${esc(x.nome)}? A pessoa não consegue mais entrar até ser liberada de novo.`,async()=>{const {error}=await sb.from('perfis').update({ativo:false}).eq('user_id',x.id);toast(error?'Não foi possível remover':'Acesso removido');loadPerfis()});return}
+    confirmar(`Excluir o usuário ${esc(x.nome)}?`,async()=>{await del('usuarios',x.id);toast('Usuário excluído')})},
   novaTurma:()=>formTurma(),editTurma:b=>formTurma(turma(b.dataset.id)),
   delTurma:b=>{if(alunosDa(b.dataset.id).length||S.pessoas.some(p=>p.turmaId===b.dataset.id)){toast('Mova ou exclua os alunos da turma antes.');return}confirmar('Excluir esta turma?',async()=>{await del('turmas',b.dataset.id);toast('Turma excluída')})},
   novoProf:()=>formProf(),editProf:b=>formProf(prof(b.dataset.id)),
@@ -728,6 +746,37 @@ document.addEventListener('change',async e=>{const el=e.target;
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.dataset.form,v=Object.fromEntries(new FormData(f)),btn=f.querySelector('button:not([type])');btn&&(btn.disabled=true);
   try{
+    if(k==='sLogin'){const er=$('#lerr');const {error}=await sb.auth.signInWithPassword({email:String(v.email).trim().toLowerCase(),password:v.senha});if(error){er.textContent=trad(error);btn.disabled=false}return}
+    if(k==='sSignup'){const er=$('#lerr');if(v.senha!==v.senha2){er.textContent='As senhas não são iguais.';btn.disabled=false;return}
+      const {data,error}=await sb.auth.signUp({email:String(v.email).trim().toLowerCase(),password:v.senha,options:{data:{nome:v.nome.trim()},emailRedirectTo:siteUrl()}});
+      if(error){er.textContent=trad(error);btn.disabled=false;return}
+      if(data.user&&data.user.identities&&!data.user.identities.length){er.textContent=trad('already registered');btn.disabled=false;return}
+      if(!data.session){$('#view').innerHTML=`<div class="login"><img src="logo.png" alt=""><h1>Confirme seu e-mail</h1><p>Enviamos um link de confirmação para <b>${esc(v.email)}</b>. Abra o e-mail, confirme e depois volte aqui para entrar.</p><button class="btn" data-act="lTab" data-tab="in">Voltar para Entrar</button></div>`}
+      return}
+    if(k==='sReset'){const er=$('#lerr');const {error}=await sb.auth.resetPasswordForEmail(String(v.email).trim().toLowerCase(),{redirectTo:siteUrl()});if(error){er.textContent=trad(error);btn.disabled=false;return}er.style.color='var(--ok)';er.textContent='Pronto! Se este e-mail tiver cadastro, o link chega em alguns minutos.';btn.disabled=false;return}
+    if(k==='sNova'){const er=$('#perr');if(v.nova!==v.nova2){er.textContent='As senhas não são iguais.';btn.disabled=false;return}const {error}=await sb.auth.updateUser({password:v.nova});if(error){er.textContent=trad(error);btn.disabled=false;return}toast('Senha nova salva');closeModal();render();return}
+    if(k==='importBackup'){let o;try{o=JSON.parse(v.txt)}catch(x){toast('O texto colado não é um backup válido');btn.disabled=false;return}
+      const tasks=[];Object.keys(COLS).filter(c=>c!=='usuarios').forEach(c=>(Array.isArray(o[c])?o[c]:[]).forEach(d=>{if(d&&d.id)tasks.push(()=>put(c,String(d.id),strip(d)))}));
+      if(o.cfg&&Object.keys(o.cfg).length)tasks.push(()=>DB.doc('config/geral').set(o.cfg));
+      if(!tasks.length){toast('Nada para importar');btn.disabled=false;return}
+      await batch(tasks,(i,n)=>toast(`Importando… ${i}/${n}`));closeModal();toast(`${tasks.length} registros importados`);return}
+    if(k==='usuario'&&MODE==='supa'){if(!isMaster()){toast('Só o master gerencia usuários');return}
+      let id=f.dataset.id;const old=S.usuarios.find(x=>x.id===id)||{},em=String(v.email).trim().toLowerCase(),self=id&&id===(me()||{}).id,pf=self?old.perfil:v.perfil;
+      if(old.perfil==='master'&&pf!=='master'&&S.usuarios.filter(y=>y.perfil==='master'&&y.ativo!==false).length<2){toast('Precisa existir pelo menos um master.');btn.disabled=false;return}
+      if(!id){if(S.usuarios.some(x=>String(x.email).toLowerCase()===em)){toast('Este e-mail já está na lista. Use Editar para liberar o acesso.');btn.disabled=false;return}
+        if(String(v.senha||'').length<8){toast('A senha precisa ter pelo menos 8 caracteres');btn.disabled=false;return}
+        const tmp=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'ebd-tmp'}});
+        const {data,error}=await tmp.auth.signUp({email:em,password:v.senha,options:{data:{nome:v.nome.trim()},emailRedirectTo:siteUrl()}});
+        if(error){toast(trad(error));btn.disabled=false;return}
+        if(!data.user||(data.user.identities&&!data.user.identities.length)){toast('Este e-mail já tem conta. Peça para a pessoa entrar e depois libere aqui.');btn.disabled=false;return}
+        id=data.user.id}
+      const upd={nome:v.nome.trim(),perfil:pf,turma_ids:pf==='professor'?turmasAll().filter(t=>v['t_'+t.id]).map(t=>t.id):[],ativo:self?true:(f.dataset.id?!!v.ativo:true)};
+      const {error}=await sb.from('perfis').update(upd).eq('user_id',id);
+      if(error){toast('Não foi possível salvar o usuário');btn.disabled=false;return}
+      await loadPerfis();toast(f.dataset.id?'Usuário salvo':'Usuário criado. Se o Supabase pedir confirmação de e-mail, a pessoa precisa confirmar antes de entrar.');closeModal();return}
+    if(k==='senha'&&MODE==='supa'){const u=me(),er=$('#perr');if(v.nova!==v.nova2){er.textContent='As senhas novas não são iguais.';btn.disabled=false;return}
+      const {error:e1}=await sb.auth.signInWithPassword({email:u.email,password:v.atual});if(e1){er.textContent='Senha atual incorreta.';btn.disabled=false;return}
+      const {error}=await sb.auth.updateUser({password:v.nova});if(error){er.textContent=trad(error);btn.disabled=false;return}toast('Senha alterada');closeModal();return}
     if(k==='login'){const em=String(v.email).trim().toLowerCase(),u=S.usuarios.find(x=>String(x.email).toLowerCase()===em);const er=$('#lerr');
       const fails=+(st._fails||0);if(fails>=5&&Date.now()<(st._lock||0)){er.textContent='Muitas tentativas. Aguarde 30 segundos.';btn.disabled=false;return}
       let ok=false;if(u&&u.ativo!==false&&u.hash){const h=await hashPw(v.senha,u.salt);ok=h.hash===u.hash}
@@ -797,17 +846,52 @@ async function carregarExemplo(b){
 
 /* ---------- início ---------- */
 function listen(){
-  Object.keys(COLS).forEach(k=>DB.collection(COLS[k]).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));loaded.add(k);if(k==='turmas'){clearTimeout(loadTimer);slow=false}schedule()},err=>{loaded.add(k);if(err&&err.code==='revoked')readOnly=true;schedule()}));
+  Object.keys(COLS).filter(k=>!(MODE==='supa'&&k==='usuarios')).forEach(k=>DB.collection(COLS[k]).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));loaded.add(k);if(k==='turmas'){clearTimeout(loadTimer);slow=false}schedule()},err=>{loaded.add(k);if(err&&err.code==='revoked')readOnly=true;schedule()}));
   DB.doc('config/geral').onSnapshot(d=>{S.cfg=d.exists?d.data():{};schedule()},()=>{});
   loadTimer=setTimeout(()=>{slow=true;showNote()},10000);
 }
+function SupaDB(sb){
+  const cache={},subs=[],loading={};const col=c=>cache[c]||(cache[c]=new Map());
+  const cl=v=>v==null?undefined:JSON.parse(JSON.stringify(v));
+  const snap=(id,v)=>({id,exists:v!==undefined,data:()=>cl(v),metadata:{fromCache:false,hasPendingWrites:false}});
+  const fire=(c,p)=>subs.forEach(s=>{if(s.c===c||(p&&s.p===p))s.f()});
+  const mapErr=e=>({code:e&&(e.code==='42501'||/row-level security|permission/i.test(e.message||''))?'invalid_argument':'unavailable',message:e&&e.message});
+  const load=c=>loading[c]||(loading[c]=(async()=>{let from=0,all=[];for(;;){const {data,error}=await sb.from('docs').select('id,data').eq('col',c).range(from,from+999);if(error){loading[c]=null;throw mapErr(error)}all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000}const m=col(c);m.clear();all.forEach(r=>m.set(r.id,r.data));fire(c)})());
+  sb.channel('docs-rt').on('postgres_changes',{event:'*',schema:'public',table:'docs'},pl=>{const r=pl.eventType==='DELETE'?pl.old:pl.new;if(!r||!r.col)return;const m=col(r.col);if(pl.eventType==='DELETE')m.delete(r.id);else m.set(r.id,r.data);fire(r.col,r.col+'/'+r.id)}).subscribe();
+  const docRef=path=>{const i=path.lastIndexOf('/'),c=path.slice(0,i),id=path.slice(i+1);return{id,path,
+    get:async()=>{await load(c);return snap(id,col(c).get(id))},
+    set:async d=>{const prev=col(c).get(id);col(c).set(id,cl(d));fire(c,path);const {error}=await sb.from('docs').upsert({col:c,id,data:d,updated_at:new Date().toISOString()});if(error){if(prev===undefined)col(c).delete(id);else col(c).set(id,prev);fire(c,path);throw mapErr(error)}},
+    delete:async()=>{const prev=col(c).get(id);col(c).delete(id);fire(c,path);const {error}=await sb.from('docs').delete().eq('col',c).eq('id',id);if(error){if(prev!==undefined)col(c).set(id,prev);fire(c,path);throw mapErr(error)}},
+    onSnapshot:(cb,err)=>{const s={p:path,f:()=>cb(snap(id,col(c).get(id)))};subs.push(s);load(c).then(s.f,e=>err&&err(e));return()=>{}}}};
+  const colRef=c=>({path:c,doc:id=>docRef(c+'/'+(id||uid())),
+    onSnapshot:(cb,err)=>{const s={c,f:()=>{const docs=[...col(c)].map(([i,v])=>snap(i,v));cb({docs,size:docs.length,empty:!docs.length,docChanges:()=>[],metadata:{fromCache:false}})}};subs.push(s);load(c).then(s.f,e=>err&&err(e));return()=>{}}});
+  return{doc:docRef,collection:colRef};
+}
+const mapP=r=>({id:r.user_id,email:r.email,nome:r.nome,perfil:r.perfil,turmaIds:r.turma_ids||[],ativo:r.ativo,ultimoAcesso:r.ultimo_acesso||'',criadoEm:String(r.criado_em||'').slice(0,10)});
+async function loadPerfis(){const {data,error}=await sb.from('perfis').select('*');if(!error)S.usuarios=(data||[]).map(mapP);loaded.add('usuarios');
+  const act=!!me();if(wasActive===false&&act){location.reload();return}wasActive=act;schedule()}
+let supaStarted=false;
+async function startSupaData(){if(supaStarted)return;supaStarted=true;DB=SupaDB(sb);await loadPerfis();
+  sb.channel('perfis-rt').on('postgres_changes',{event:'*',schema:'public',table:'perfis'},()=>loadPerfis()).subscribe();
+  sb.rpc('registrar_acesso').then(()=>{},()=>{});listen();render()}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function startSupa(){
+  try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js')}catch(e){await loadScript('https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js')}
+  sb=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});MODE='supa';
+  const {data}=await sb.auth.getSession();sbUser=data&&data.session?data.session.user:null;
+  sb.auth.onAuthStateChange((ev,session)=>{const nu=session?session.user:null;
+    if(ev==='PASSWORD_RECOVERY')setTimeout(novaSenhaModal,300);
+    if(!nu&&sbUser){location.reload();return}
+    if(nu&&(!sbUser||nu.id!==sbUser.id)){sbUser=nu;setTimeout(startSupaData,0)}});
+  if(sbUser)await startSupaData();else{loaded.add('usuarios');render()}
+}
 async function init(){
   route();
-  let db=null;
-  try{if(window.claude&&typeof window.claude.use==='function')db=await window.claude.use('db')}catch(e){db=null}
-  if(db){DB=db;MODE='live';try{const u=await window.claude.use('user');const c=u&&u.can?await u.can('data.write'):null;if(c===false)readOnly=true}catch(e){}}
-  else{DB=MemDB();MODE='demo'}
-  listen();render();
+  const inClaude=!!(window.claude&&typeof window.claude.use==='function');
+  if(inClaude){let db=null;try{db=await window.claude.use('db')}catch(e){db=null}
+    if(db){DB=db;MODE='live';try{const u=await window.claude.use('user');const c=u&&u.can?await u.can('data.write'):null;if(c===false)readOnly=true}catch(e){}listen();render();return}}
+  else if(SUPA.url&&!/[?&]demo\b/.test(location.search)){try{await startSupa();return}catch(e){console.error(e);MODE='loading';toast('Não foi possível conectar ao banco. Abrindo em modo demonstração.')}}
+  DB=MemDB();MODE='demo';listen();render();
 }
 init();
 }
