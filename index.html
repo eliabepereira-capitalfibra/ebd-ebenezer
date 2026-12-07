@@ -29,7 +29,7 @@ a{color:var(--wine)}
 header.top{background:var(--band);color:#fff;padding:8px max(4vw,16px);border-bottom:2px solid;border-image:linear-gradient(90deg,var(--gold),var(--orange)) 1}
 .brand{display:flex;align-items:center;gap:12px;max-width:1120px;margin:auto}
 .brand img{width:38px;height:38px;border-radius:9px;background:#fff;padding:2px;flex:none;object-fit:contain}
-.brand b{font:500 17px var(--serif);letter-spacing:.01em}.brand small{display:block;opacity:.75;font-size:12px}.brand small em{font-style:italic;color:var(--gold);font-family:var(--serif)}
+.brand b{font:500 17px var(--serif);letter-spacing:.01em}.brand small{display:block;opacity:.75;font-size:12px}.brand small .ref{opacity:.8;font-size:11px;white-space:nowrap}.brand small em{font-style:italic;color:var(--gold);font-family:var(--serif)}
 nav.tabs{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 nav.tabs .in{display:flex;gap:4px;overflow-x:auto;max-width:1120px;margin:auto;padding:0 max(4vw,10px);scrollbar-width:none}
 nav.tabs a{flex:none;padding:12px 10px;text-decoration:none;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;font-size:14px;transition:color .15s}
@@ -116,6 +116,14 @@ td input{min-height:36px;padding:5px 8px;max-width:110px}
 .mfoot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13.5px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}
 #toast.on{opacity:1}
+.ubox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.uname{font-size:13px;line-height:1.2;text-align:right}.uname small{display:block;opacity:.7;font-size:11.5px}
+.btn.ghostw{background:transparent;border-color:rgb(255 255 255/.35);color:#fff}.btn.ghostw:hover{border-color:var(--gold)}
+@media(max-width:600px){.uname{display:none}.brand small{display:none}}
+.login{max-width:380px;margin:6vh auto;text-align:center}.login img{width:72px;height:72px;object-fit:contain;margin-bottom:10px}
+.login form{text-align:left;margin:22px 0 14px}.lerr{color:var(--warn);font-size:13.5px;min-height:1.2em;margin:4px 0 10px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0 8px;cursor:pointer}.chk input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--wine)}
+.chkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px}
 /* modelos */
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px}
 .chip{border:1px dashed color-mix(in srgb,var(--wine) 40%,var(--line));background:var(--paper);color:var(--wine);border-radius:6px;padding:4px 8px;font:500 12px var(--sans);cursor:pointer}
@@ -132,7 +140,8 @@ pre.rel{white-space:pre-wrap;background:var(--paper);border:1px solid var(--line
 <body>
 <header class="top"><div class="brand">
 <img src="logo.png" alt="Logo IEADFAZ-Ebenezer">
-<div><b id="igName">EBD · IEADFAZ-Ebenezer</b><small>Escola Bíblica Dominical · <em>"Até aqui nos ajudou o Senhor"</em></small></div>
+<div class="grow"><b id="igName">EBD · IEADFAZ-Ebenezer</b><small>Escola Bíblica Dominical · <em>"Até aqui nos ajudou o Senhor"</em> <span class="ref">1 Samuel 7:12</span></small></div>
+<div id="userBox"></div>
 </div></header>
 <nav class="tabs" aria-label="Seções"><div class="in" id="nav"></div></nav>
 <main><div id="note"></div><div id="view"><p class="mute">Carregando…</p></div></main>
@@ -195,8 +204,8 @@ const visCad=(tid,d)=>S.pessoas.filter(p=>p.turmaId===tid&&visitasDe(p).includes
 const visTotal=a=>(+a.visitantes||0)+visCad(a.turmaId,a.data);
 
 /* ---------- dados ---------- */
-const COLS={turmas:'turmas',pessoas:'pessoas',profs:'professores',aulas:'aulas',fin:'financeiro',rev:'revistas',esc:'escala',msgs:'mensagens'};
-const S={turmas:[],pessoas:[],profs:[],aulas:[],fin:[],rev:[],esc:[],msgs:[],cfg:{}};
+const COLS={usuarios:'usuarios',turmas:'turmas',pessoas:'pessoas',profs:'professores',aulas:'aulas',fin:'financeiro',rev:'revistas',esc:'escala',msgs:'mensagens'};
+const S={usuarios:[],turmas:[],pessoas:[],profs:[],aulas:[],fin:[],rev:[],esc:[],msgs:[],cfg:{}};
 let DB=null,MODE='loading',readOnly=false,loaded=new Set(),loadTimer=null,slow=false;
 
 function MemDB(){
@@ -239,7 +248,21 @@ const turma=id=>S.turmas.find(t=>t.id===id);
 const prof=id=>S.profs.find(p=>p.id===id);
 const pessoa=id=>S.pessoas.find(p=>p.id===id);
 const byNome=(a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR');
-const turmasOrd=()=>[...S.turmas].sort((a,b)=>(a.ordem??99)-(b.ordem??99)||byNome(a,b));
+/* ---------- login e perfis ---------- */
+const PERFIS={master:'Master',secretaria:'Secretaria',professor:'Professor'};
+const PERM={master:null,secretaria:['relatorios','painel','chamada','mensagens','pessoas','tesouraria','revistas','escala','ajustes'],professor:['relatorios','painel','chamada','mensagens','pessoas']};
+let sess=null;try{sess=JSON.parse(localStorage.getItem('ebd-sess')||sessionStorage.getItem('ebd-sess')||'null')}catch(e){}
+const b64e=u=>btoa(String.fromCharCode(...u));const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function hashPw(pw,saltB64){const salt=saltB64?b64d(saltB64):crypto.getRandomValues(new Uint8Array(16));const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},key,256);return{salt:b64e(salt),hash:b64e(new Uint8Array(bits))}}
+const authOn=()=>MODE==='live';
+const me=()=>{if(!authOn())return{id:'demo',nome:'Demonstração',perfil:'master'};if(!sess)return null;const u=S.usuarios.find(x=>x.id===sess.uid);return u&&u.ativo!==false&&(!sess.ate||sess.ate>Date.now())?u:null};
+const perfil=()=>(me()||{}).perfil||'professor';
+const isMaster=()=>perfil()==='master';
+const pode=v=>{const l=PERM[perfil()];return v==='usuarios'?isMaster():(!l||l.includes(v))};
+const meusTurmaIds=()=>{const u=me();return u&&u.perfil==='professor'?(u.turmaIds||[]):null};
+const turmaOk=id=>{const l=meusTurmaIds();return !l||l.includes(id)};
+function saveSess(o,lembrar){sess=o;try{localStorage.removeItem('ebd-sess');sessionStorage.removeItem('ebd-sess');if(o)(lembrar?localStorage:sessionStorage).setItem('ebd-sess',JSON.stringify(o))}catch(e){}}
+const turmasOrd=()=>[...S.turmas].filter(t=>turmaOk(t.id)).sort((a,b)=>(a.ordem??99)-(b.ordem??99)||byNome(a,b));
 const alunosDa=tid=>S.pessoas.filter(p=>p.turmaId===tid&&p.tipo!=='visitante').sort(byNome);
 const aulaId=(tid,d)=>`${tid}_${d}`;
 const aula=(tid,d)=>S.aulas.find(a=>a.id===aulaId(tid,d));
@@ -258,7 +281,7 @@ function statsAluno(p,ini,fim){
 function ranking(tid,ini,fim){return alunosDa(tid).map(p=>({p,...statsAluno(p,ini,fim)})).sort((a,b)=>b.pts-a.pts||b.pres-a.pres||byNome(a.p,b.p))}
 function atencao(tid,ini,fim){
   const c=cfg(),L=Math.max(1,+c.faltas||2),T=Math.max(1,+c.faltasTot||3),out=[];
-  for(const id of (tid?[tid]:S.turmas.map(t=>t.id)))for(const p of alunosDa(id)){
+  for(const id of (tid?[tid]:turmasOrd().map(t=>t.id)))for(const p of alunosDa(id)){
     const au=S.aulas.filter(x=>x.turmaId===id&&x.data>=ini&&x.data<=fim&&(!p.criadoEm||x.data>=p.criadoEm)).sort((a,b)=>b.data.localeCompare(a.data));
     let pres=0,seq=0,run=true;for(const x of au){const ok=((x.presentes||{})[p.id]||{}).p;if(ok){pres++;run=false}else if(run)seq++}
     const f=au.length-pres;
@@ -273,24 +296,24 @@ function listaAtencao(rows,vazio){
 }
 function ausentes(){
   const N=Math.max(1,+cfg().faltas||2),out=[];
-  for(const t of S.turmas){const au=aulasDa(t.id);if(au.length<N)continue;
+  for(const t of turmasOrd()){const au=aulasDa(t.id);if(au.length<N)continue;
     for(const p of alunosDa(t.id)){let seq=0;for(const x of au){if(p.criadoEm&&p.criadoEm>x.data)break;if(((x.presentes||{})[p.id]||{}).p)break;seq++}
       if(seq>=N)out.push({p,t,seq,ref:au[0].data})}}
   return out.sort((a,b)=>b.seq-a.seq||byNome(a.p,b.p));
 }
 function aniversariantes(){
   const t=parse(today()),out=[];
-  for(const p of S.pessoas){if(!p.nascimento)continue;const b=parse(p.nascimento);
+  for(const p of S.pessoas){if(!p.nascimento||!turmaOk(p.turmaId))continue;const b=parse(p.nascimento);
     let d=new Date(t.getFullYear(),b.getMonth(),b.getDate());let diff=Math.round((d-t)/864e5);
     if(diff<-2){d=new Date(t.getFullYear()+1,b.getMonth(),b.getDate());diff=Math.round((d-t)/864e5)}
     if(diff<=7)out.push({p,diff,ref:iso(d)})}
   return out.sort((a,b)=>a.diff-b.diff);
 }
-function visitantes(){const lim=addDays(today(),-60);return S.pessoas.filter(p=>p.tipo==='visitante'&&(p.criadoEm||'')>=lim).sort((a,b)=>String(b.criadoEm).localeCompare(a.criadoEm))}
+function visitantes(){const lim=addDays(today(),-60);return S.pessoas.filter(p=>p.tipo==='visitante'&&turmaOk(p.turmaId)&&(p.criadoEm||'')>=lim).sort((a,b)=>String(b.criadoEm).localeCompare(a.criadoEm))}
 const quando=d=>d===0?'hoje':d===1?'amanhã':d===-1?'ontem':d<0?`há ${-d} dias`:`em ${d} dias`;
 
 /* ---------- interface base ---------- */
-const VIEWS=[['relatorios','Relatórios'],['painel','Painel'],['chamada','Chamada'],['mensagens','Mensagens'],['pessoas','Pessoas'],['tesouraria','Tesouraria'],['revistas','Revistas'],['escala','Escala'],['ajustes','Ajustes']];
+const VIEWS=[['relatorios','Relatórios'],['painel','Painel'],['chamada','Chamada'],['mensagens','Mensagens'],['pessoas','Pessoas'],['tesouraria','Tesouraria'],['revistas','Revistas'],['escala','Escala'],['ajustes','Ajustes'],['usuarios','Usuários']];
 let view='relatorios';
 const st={msgTab:'aus',pesTab:'alunos',busca:'',fTurma:'',fTipo:'',chT:'',chD:lastSunday(),relTri:triOf(today()),relT:'',mes:today().slice(0,7),revTri:triOf(today()),escD:nextSundays(1)[0],lemT:'',lemD:nextSundays(1)[0]};
 try{const s=JSON.parse(localStorage.getItem('ebd-ui')||'{}');if(s.chT)st.chT=s.chT}catch(e){}
@@ -308,14 +331,18 @@ function showNote(){
   if(slow&&MODE==='live'&&!loaded.has('turmas'))h+=`<div class="banner warn">Os dados ainda não carregaram. Verifique a conexão.</div>`;
   $('#note').innerHTML=h;
 }
-function nav(){$('#nav').innerHTML=VIEWS.map(([k,n])=>`<a href="#${k}" ${k===view?'aria-current="page"':''}>${n}</a>`).join('')}
+function nav(){const u=me();$('#nav').parentElement.style.display=u?'':'none';$('#nav').innerHTML=u?VIEWS.filter(([k])=>pode(k)).map(([k,n])=>`<a href="#${k}" ${k===view?'aria-current="page"':''}>${n}</a>`).join(''):'';
+  const ub=$('#userBox');ub.innerHTML=u&&authOn()?`<div class="ubox"><span class="uname">${esc(primeiro(u.nome)||u.email)}<small>${PERFIS[u.perfil]||''}</small></span><button class="btn sm ghostw" data-act="minhaConta">Minha conta</button><button class="btn sm ghostw" data-act="sair">Sair</button></div>`:''}
 let pend=false,dirty=false;
 const editing=()=>{const a=document.activeElement;return a&&$('#view').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='checkbox'};
 function schedule(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;if(editing()){dirty=true;return}render()})}
 document.addEventListener('focusout',()=>{if(dirty)setTimeout(()=>{if(!editing()){dirty=false;render()}},0)});
 function render(){
   $('#igName').textContent='EBD · '+cfg().igreja;nav();showNote();
-  const fn={painel:vPainel,chamada:vChamada,mensagens:vMensagens,pessoas:vPessoas,relatorios:vRelatorios,tesouraria:vTesouraria,revistas:vRevistas,escala:vEscala,ajustes:vAjustes}[view];
+  if(MODE==='live'&&!loaded.has('usuarios')){$('#view').innerHTML='<p class="mute">Carregando…</p>';return}
+  if(!me()){$('#view').innerHTML=S.usuarios.length?vLogin():vSetup();return}
+  if(!pode(view)){view=VIEWS.find(([k])=>pode(k))[0];nav()}
+  const fn={usuarios:vUsuarios,painel:vPainel,chamada:vChamada,mensagens:vMensagens,pessoas:vPessoas,relatorios:vRelatorios,tesouraria:vTesouraria,revistas:vRevistas,escala:vEscala,ajustes:vAjustes}[view];
   if(MODE==='live'&&!loaded.has('turmas')){$('#view').innerHTML='<p class="mute">Carregando os dados da EBD…</p>';return}
   $('#view').innerHTML=fn();
   if(view==='pessoas')renderLista();
@@ -330,9 +357,36 @@ const optsProf=sel=>`<option value="">— sem professor —</option>`+[...S.prof
 const sendBtn=(link,pid,tipo,refv,label='Enviar')=>link?`<a class="btn zap sm" href="${esc(link)}" target="_blank" rel="noopener" data-act="log" data-p="${esc(pid)}" data-t="${tipo}" data-r="${esc(refv)}">${label} ↗</a>`:`<span class="pill warn">sem telefone</span>`;
 const sentTag=m=>m?`<span class="pill ok">enviado ${dCurto(m.data)}</span>`:'';
 
+/* ---------- LOGIN / USUÁRIOS ---------- */
+function vLogin(){return `<div class="login"><img src="logo.png" alt=""><h1>Entrar</h1><p class="mute">EBD · ${esc(cfg().igreja)}</p>
+  <form data-form="login"><label class="f">E-mail<input name="email" type="email" autocomplete="username" required></label><label class="f">Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+  <label class="chk"><input type="checkbox" name="lembrar" checked> Manter conectado neste aparelho</label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Entrar</button></form>
+  <p class="mute sm">Esqueceu a senha? Peça a um usuário master para redefinir.</p></div>`}
+function vSetup(){return `<div class="login"><img src="logo.png" alt=""><h1>Criar usuário master</h1><p class="mute">Ainda não há usuários. O primeiro é o master, que cria os demais.</p>
+  <form data-form="setup"><label class="f">Nome<input name="nome" required></label><label class="f">E-mail<input name="email" type="email" required autocomplete="username"></label><label class="f">Senha (mínimo 8 caracteres)<input name="senha" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="lerr"></p><button class="btn pri" style="width:100%">Criar e entrar</button></form></div>`}
+function vUsuarios(){
+  const u=me(),list=[...S.usuarios].sort((a,b)=>(a.perfil===b.perfil?0:a.perfil==='master'?-1:b.perfil==='master'?1:0)||String(a.nome).localeCompare(b.nome,'pt-BR'));
+  return `<div class="head"><div><h1>Usuários</h1><p>Quem pode entrar no sistema e o que cada um acessa.</p></div><button class="btn pri" data-act="novoUsuario">Novo usuário</button></div>
+  <div class="grid2"><div class="card"><h2>${list.length} usuário(s)</h2><ul class="list">${list.map(x=>`<li><div class="grow"><b>${esc(x.nome)}</b> ${x.id===u.id?'<span class="pill">você</span>':''} ${x.ativo===false?'<span class="pill warn">desativado</span>':''}<div class="mute sm">${esc(x.email)} · ${PERFIS[x.perfil]||x.perfil}${x.perfil==='professor'?' · '+((x.turmaIds||[]).map(id=>(turma(id)||{}).nome).filter(Boolean).map(esc).join(', ')||'nenhuma turma'):''}${x.ultimoAcesso?' · último acesso '+dBR(x.ultimoAcesso.slice(0,10)):''}</div></div><button class="btn sm" data-act="editUsuario" data-id="${esc(x.id)}">Editar</button></li>`).join('')}</ul></div>
+  <div class="card"><h2>Perfis</h2><ul class="list"><li><div><b>Master</b><div class="mute sm">Acesso total, inclusive criar usuários e apagar dados.</div></div></li><li><div><b>Secretaria</b><div class="mute sm">Tudo, menos gerenciar usuários e apagar todos os dados.</div></div></li><li><div><b>Professor</b><div class="mute sm">Relatórios, painel, chamada, mensagens e alunos só das turmas escolhidas.</div></div></li></ul>
+  <p class="mute sm">As senhas são guardadas criptografadas. O acesso à página continua dependendo também do compartilhamento no Claude.</p></div></div>`;
+}
+function formUsuario(x){
+  x=x||{perfil:'professor',ativo:true,turmaIds:[]};const self=x.id&&x.id===(me()||{}).id;
+  openModal(`<h2>${x.id?'Editar':'Novo'} usuário</h2><form data-form="usuario" data-id="${esc(x.id||'')}">
+  <label class="f">Nome *<input name="nome" required value="${esc(x.nome)}"></label><label class="f">E-mail *<input name="email" type="email" required value="${esc(x.email)}" autocomplete="off"></label>
+  <label class="f">Perfil<select name="perfil" data-perfil ${self?'disabled':''}>${Object.entries(PERFIS).map(([k,n])=>`<option value="${k}" ${x.perfil===k?'selected':''}>${n}</option>`).join('')}</select></label>
+  <div id="uTurmas" style="${x.perfil==='professor'?'':'display:none'}"><p class="sm" style="margin:0 0 6px"><b>Turmas que este professor acessa</b></p><div class="chkgrid">${turmasAll().map(t=>`<label class="chk"><input type="checkbox" name="t_${esc(t.id)}" ${(x.turmaIds||[]).includes(t.id)?'checked':''}> ${esc(t.nome)}</label>`).join('')||'<span class="mute sm">Nenhuma turma cadastrada.</span>'}</div></div>
+  <label class="f" style="margin-top:12px">${x.id?'Nova senha (deixe vazio para manter)':'Senha inicial * (mínimo 8 caracteres)'}<input name="senha" type="password" minlength="8" ${x.id?'':'required'} autocomplete="new-password"></label>
+  ${x.id&&!self?`<label class="chk"><input type="checkbox" name="ativo" ${x.ativo!==false?'checked':''}> Usuário ativo (pode entrar)</label>`:''}
+  <div class="mfoot">${x.id&&!self?`<button type="button" class="btn danger" data-act="delUsuario" data-id="${esc(x.id)}">Excluir</button>`:''}<button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Salvar</button></div></form>`);
+}
+const turmasAll=()=>[...S.turmas].sort((a,b)=>(a.ordem??99)-(b.ordem??99)||byNome(a,b));
+function minhaConta(){const u=me();openModal(`<h2>Minha conta</h2><p class="mute">${esc(u.nome)} · ${esc(u.email)} · ${PERFIS[u.perfil]}</p><form data-form="senha"><label class="f">Senha atual<input name="atual" type="password" required autocomplete="current-password"></label><label class="f">Nova senha (mínimo 8 caracteres)<input name="nova" type="password" minlength="8" required autocomplete="new-password"></label><label class="f">Repita a nova senha<input name="nova2" type="password" minlength="8" required autocomplete="new-password"></label><p class="lerr" id="perr"></p><div class="mfoot"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Trocar senha</button></div></form>`)}
+
 /* ---------- PAINEL ---------- */
 function vPainel(){
-  if(!S.turmas.length)return `<div class="head"><div><h1>Bem-vindo à EBD</h1><p>Chamada, relatórios e recados pelo WhatsApp num lugar só.</p></div></div>`+semTurmas();
+  if(!turmasOrd().length)return `<div class="head"><div><h1>Bem-vindo à EBD</h1><p>Chamada, relatórios e recados pelo WhatsApp num lugar só.</p></div></div>`+semTurmas();
   const dom=lastSunday(),ts=turmasOrd();let mat=0,pres=0,vis=0,of=0,feitas=0;
   const rows=ts.map(t=>{const a=aula(t.id,dom),m=alunosDa(t.id).length;mat+=m;vis+=(a?(+a.visitantes||0):0)+visCad(t.id,dom);if(a){feitas++;pres+=presCount(a);of+=+a.oferta||0}
     const pr=prof(t.profId);
@@ -366,8 +420,8 @@ function getDraft(){
   return drafts[k];
 }
 function vChamada(){
-  if(!S.turmas.length)return `<div class="head"><h1>Chamada</h1></div>`+semTurmas();
-  if(!turma(st.chT))st.chT=turmasOrd()[0].id;
+  if(!turmasOrd().length)return `<div class="head"><h1>Chamada</h1></div>`+semTurmas();
+  if(!turma(st.chT)||!turmaOk(st.chT))st.chT=turmasOrd()[0].id;
   const t=turma(st.chT),d=getDraft(),al=alunosDa(t.id),saved=aula(t.id,st.chD);
   const rows=al.map(p=>{const r=d.presentes[p.id]||{};return `<div class="att"><div><div class="nm">${esc(p.nome)}</div><div class="mute sm">${p.nascimento?idade(p.nascimento)+' anos':''}</div></div><div class="togs">
   <button class="tog p" data-act="tog" data-a="${esc(p.id)}" data-k="p" aria-pressed="${!!r.p}">${r.p?'Presente':'Falta?'}</button><button class="tog" data-act="tog" data-a="${esc(p.id)}" data-k="b" aria-pressed="${!!r.b}" title="Trouxe a Bíblia">B</button><button class="tog" data-act="tog" data-a="${esc(p.id)}" data-k="r" aria-pressed="${!!r.r}" title="Trouxe a revista">R</button></div></div>`}).join('');
@@ -432,7 +486,7 @@ function vMensagens(){
     body=vs.length?`<ul class="list">${vs.map(p=>item(p,`${visitasDe(p).length>1?visitasDe(p).length+' visitas, a última':'visitou'} em ${dBR(visitasDe(p).slice(-1)[0]||p.criadoEm)} · ${esc((turma(p.turmaId)||{}).nome||'')}`,msgFor('vis',p),'vis',undefined).replace('</li>',`<button class="btn sm" data-act="promover" data-id="${esc(p.id)}">Tornar aluno</button></li>`)).join('')}</ul>`:'<p class="empty">Nenhum visitante cadastrado nos últimos 60 dias. Cadastre pela tela de chamada.</p>';
     body=body.replace(/data-r="undefined"/g,'data-r=""');
   }else if(st.msgTab==='lem'){
-    if(!turma(st.lemT))st.lemT=(turmasOrd()[0]||{}).id||'';
+    if(!turma(st.lemT)||!turmaOk(st.lemT))st.lemT=(turmasOrd()[0]||{}).id||'';
     const t=turma(st.lemT),e=t&&escDe(st.lemD,t.id),lic=e?licaoMsg(e.licao,e.tema):'';
     const list=t?alunosDa(t.id):[];
     body=`<div class="row" style="margin-bottom:8px"><label class="f">Turma<select data-m="lemT">${optsTurma(st.lemT)}</select></label><label class="f">Domingo<select data-m="lemD">${nextSundays(6).map(d=>`<option value="${d}" ${d===st.lemD?'selected':''}>${dLongo(d)}</option>`).join('')}</select></label></div>
@@ -451,7 +505,7 @@ function vMensagens(){
 
 /* ---------- PESSOAS ---------- */
 function vPessoas(){
-  const tabs=[['alunos','Alunos e visitantes'],['turmas','Turmas'],['profs','Professores']];
+  const tabs=perfil()==='professor'?[['alunos','Alunos e visitantes']]:[['alunos','Alunos e visitantes'],['turmas','Turmas'],['profs','Professores']];if(perfil()==='professor')st.pesTab='alunos';
   let body='';
   if(st.pesTab==='alunos'){
     body=S.turmas.length?`<div class="row" style="margin-bottom:6px"><label class="f">Buscar<input data-busca value="${esc(st.busca)}" placeholder="Nome ou telefone"></label><label class="f">Turma<select data-m="fTurma">${optsTurma(st.fTurma,'Todas as turmas')}</select></label><label class="f">Tipo<select data-m="fTipo"><option value="">Todos</option><option value="aluno" ${st.fTipo==='aluno'?'selected':''}>Alunos</option><option value="visitante" ${st.fTipo==='visitante'?'selected':''}>Visitantes</option></select></label></div>
@@ -465,7 +519,7 @@ function vPessoas(){
 }
 function renderLista(){
   const el=$('#lista');if(!el)return;const q=st.busca.trim().toLowerCase(),[ini,fim]=triRange(triOf(today()));
-  const list=S.pessoas.filter(p=>(!st.fTurma||p.turmaId===st.fTurma)&&(!st.fTipo||(st.fTipo==='visitante')===(p.tipo==='visitante'))&&(!q||String(p.nome).toLowerCase().includes(q)||String(p.telefone||'').includes(q))).sort(byNome);
+  const list=S.pessoas.filter(p=>turmaOk(p.turmaId)&&(!st.fTurma||p.turmaId===st.fTurma)&&(!st.fTipo||(st.fTipo==='visitante')===(p.tipo==='visitante'))&&(!q||String(p.nome).toLowerCase().includes(q)||String(p.telefone||'').includes(q))).sort(byNome);
   el.innerHTML=list.length?`<p class="mute sm">${list.length} pessoa(s) · presença no trimestre atual</p><ul class="list">${list.map(p=>{const s=statsAluno(p,ini,fim);return `<li><div class="grow"><b>${esc(p.nome)}</b> ${p.tipo==='visitante'?'<span class="pill">visitante</span>':''}<div class="mute sm">${esc((turma(p.turmaId)||{}).nome||'sem turma')} · ${esc(p.telefone||'sem telefone')}${p.nascimento?' · '+dCurto(p.nascimento):''}</div></div>${p.tipo!=='visitante'&&s.aulas?`<span class="pill ${s.pct<50?'warn':''}">${s.pct}%</span>`:''}<button class="btn sm" data-act="ficha" data-id="${esc(p.id)}">Abrir</button></li>`}).join('')}</ul>`:'<p class="empty">Ninguém encontrado.</p>';
 }
 function fichaAluno(id){
@@ -516,7 +570,7 @@ function formProf(p){
 /* ---------- RELATÓRIOS ---------- */
 function trisDisp(){const s=new Set([triOf(today())]);S.aulas.forEach(a=>s.add(triOf(a.data)));return [...s].sort().reverse()}
 function vRelatorios(){
-  if(!S.turmas.length)return `<div class="head"><h1>Relatórios</h1></div>`+semTurmas();
+  if(!turmasOrd().length)return `<div class="head"><h1>Relatórios</h1></div>`+semTurmas();
   const [ini,fim]=triRange(st.relTri),ts=st.relT?[turma(st.relT)].filter(Boolean):turmasOrd();
   const au=S.aulas.filter(a=>a.data>=ini&&a.data<=fim&&ts.some(t=>t.id===a.turmaId));
   const mat=ts.reduce((s,t)=>s+alunosDa(t.id).length,0),pres=au.reduce((s,a)=>s+presCount(a),0),vis=au.reduce((s,a)=>s+visTotal(a),0),of=au.reduce((s,a)=>s+(+a.oferta||0),0);
@@ -558,7 +612,7 @@ function vTesouraria(){
 
 /* ---------- REVISTAS ---------- */
 function vRevistas(){
-  if(!S.turmas.length)return `<div class="head"><h1>Revistas</h1></div>`+semTurmas();
+  if(!turmasOrd().length)return `<div class="head"><h1>Revistas</h1></div>`+semTurmas();
   const tri=st.revTri,c=cfg();let tq=0,tv=0,tp=0,te=0;
   const rows=turmasOrd().map(t=>{const r=S.rev.find(x=>x.id===`${tri}_${t.id}`)||{},qa=r.qAlunos??alunosDa(t.id).length,qp=r.qProf??1,pr=r.preco??c.precoRevista,q=(+qa||0)+(+qp||0);
     tq+=q;tv+=q*(+pr||0);tp+=(+r.pagos||0)*(+pr||0);te+=+r.entregues||0;
@@ -572,7 +626,7 @@ function vRevistas(){
 
 /* ---------- ESCALA ---------- */
 function vEscala(){
-  if(!S.turmas.length)return `<div class="head"><h1>Escala</h1></div>`+semTurmas();
+  if(!turmasOrd().length)return `<div class="head"><h1>Escala</h1></div>`+semTurmas();
   const doms=nextSundays(8),d=doms.includes(st.escD)?st.escD:(st.escD=doms[0]);
   return `<div class="head"><div><h1>Escala de professores</h1><p>Defina quem dá cada aula e a lição do dia. O titular da turma vem preenchido.</p></div></div>
   <div class="seg">${doms.map(x=>`<button data-act="escD" data-d="${x}" aria-pressed="${x===d}">${dCurto(x)}</button>`).join('')}</div>
@@ -592,7 +646,7 @@ function vAjustes(){
   <button class="btn pri">Salvar ajustes</button></div></div>
   <div><div class="card"><h2 style="margin-bottom:8px">Textos das mensagens</h2><p class="mute">Os modelos de mensagem, com variáveis e prévia, ficam em Mensagens → Modelos. Cada turma pode ter os seus.</p><button type="button" class="btn" data-act="goto" data-v="mensagens" data-tab="mod">Abrir modelos</button></div>
   <div class="card"><h2 style="margin-bottom:8px">Dados</h2><p class="mute sm">${S.turmas.length} turmas · ${S.pessoas.length} pessoas · ${S.aulas.length} chamadas · ${S.msgs.length} mensagens registradas</p>
-  <div class="row">${S.turmas.length?'':'<button type="button" class="btn" data-act="exemplo">Carregar dados de exemplo</button>'}<button type="button" class="btn" data-act="backup">Copiar backup</button><button type="button" class="btn danger" data-act="apagar">Apagar tudo</button></div></div></div></div></form>`;
+  <div class="row">${S.turmas.length?'':'<button type="button" class="btn" data-act="exemplo">Carregar dados de exemplo</button>'}<button type="button" class="btn" data-act="backup">Copiar backup</button>${isMaster()?'<button type="button" class="btn danger" data-act="apagar">Apagar tudo</button>':''}</div></div></div></div></form>`;
 }
 
 /* ---------- ações ---------- */
@@ -627,6 +681,10 @@ const A={
   promover:async b=>{const p=pessoa(b.dataset.id);if(!p)return;try{await put('pessoas',p.id,{...strip(p),visitas:visitasDe(p),tipo:'aluno',criadoEm:today()});toast(`${primeiro(p.nome)} agora é aluno(a) da turma ${(turma(p.turmaId)||{}).nome||''}!`);if($('#ov').classList.contains('on')&&$('#modal [data-act=promover]'))closeModal()}catch(e){}},
   delPessoa:b=>confirmar(`Excluir ${esc((pessoa(b.dataset.id)||{}).nome)}? O histórico de presença deixa de aparecer.`,async()=>{await del('pessoas',b.dataset.id);toast('Excluído')}),
   verTurma:b=>verTurma(b.dataset.id),
+  sair:()=>{saveSess(null);closeModal();toast('Você saiu');render()},
+  minhaConta:()=>minhaConta(),
+  novoUsuario:()=>formUsuario(),editUsuario:b=>formUsuario(S.usuarios.find(x=>x.id===b.dataset.id)),
+  delUsuario:b=>{const x=S.usuarios.find(y=>y.id===b.dataset.id);if(!x)return;if(x.perfil==='master'&&S.usuarios.filter(y=>y.perfil==='master'&&y.ativo!==false).length<2){toast('Precisa existir pelo menos um master.');return}confirmar(`Excluir o usuário ${esc(x.nome)}?`,async()=>{await del('usuarios',x.id);toast('Usuário excluído')})},
   novaTurma:()=>formTurma(),editTurma:b=>formTurma(turma(b.dataset.id)),
   delTurma:b=>{if(alunosDa(b.dataset.id).length||S.pessoas.some(p=>p.turmaId===b.dataset.id)){toast('Mova ou exclua os alunos da turma antes.');return}confirmar('Excluir esta turma?',async()=>{await del('turmas',b.dataset.id);toast('Turma excluída')})},
   novoProf:()=>formProf(),editProf:b=>formProf(prof(b.dataset.id)),
@@ -637,10 +695,10 @@ const A={
   copyCsv:()=>{const r=st._rel;copy(['Turma;Alunos;Aulas;Média presentes;Presença %;Visitantes;Ofertas',...r.tab.map(x=>[x.t.nome,x.m,x.n,x.med.toFixed(1).replace('.',','),x.pc,x.vis,x.of.toFixed(2).replace('.',',')].join(';'))].join('\n'))},
   copyFin:()=>copy(['Data;Tipo;Descrição;Categoria;Valor',...st._fin.map(f=>[dBR(f.data),f.tipo==='sai'?'Saída':'Entrada',f.desc,f.cat||'',(+f.valor).toFixed(2).replace('.',',')].join(';'))].join('\n')),
   copyRev:()=>{const c=cfg();copy([`*Pedido de revistas — ${triNome(st.revTri)}*`,`EBD ${c.igreja}`,'',...turmasOrd().map(t=>{const r=S.rev.find(x=>x.id===`${st.revTri}_${t.id}`)||{};const qa=r.qAlunos??alunosDa(t.id).length,qp=r.qProf??1;return `${t.nome}: ${qa} de aluno + ${qp} de professor`}),'',`Total: ${st._revTot.tq} revistas · ${money(st._revTot.tv)}`].join('\n'))},
-  backup:()=>{const o={};Object.keys(COLS).forEach(k=>o[k]=S[k]);o.cfg=S.cfg;copy(JSON.stringify(o))},
-  apagar:()=>openModal(`<h2>Apagar todos os dados</h2><p>Isso apaga turmas, pessoas, chamadas, finanças e mensagens. Não dá para desfazer. Digite <b>APAGAR</b> para confirmar.</p><input id="cfApagar" autocomplete="off"><div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn danger" data-act="apagarOk">Apagar tudo</button></div>`),
+  backup:()=>{const o={};Object.keys(COLS).filter(k=>k!=='usuarios').forEach(k=>o[k]=S[k]);o.cfg=S.cfg;copy(JSON.stringify(o))},
+  apagar:()=>openModal(`<h2>Apagar todos os dados</h2><p>Isso apaga turmas, pessoas, chamadas, finanças e mensagens (os usuários são mantidos). Não dá para desfazer. Digite <b>APAGAR</b> para confirmar.</p><input id="cfApagar" autocomplete="off"><div class="mfoot"><button class="btn" data-act="close">Cancelar</button><button class="btn danger" data-act="apagarOk">Apagar tudo</button></div>`),
   apagarOk:async b=>{if($('#cfApagar').value.trim().toUpperCase()!=='APAGAR'){toast('Digite APAGAR para confirmar');return}b.disabled=true;
-    const tasks=[];Object.keys(COLS).forEach(k=>S[k].forEach(x=>tasks.push(()=>del(k,x.id).catch(()=>{}))));tasks.push(()=>DB.doc('config/geral').delete().catch(()=>{}));
+    const tasks=[];Object.keys(COLS).filter(k=>k!=='usuarios').forEach(k=>S[k].forEach(x=>tasks.push(()=>del(k,x.id).catch(()=>{}))));tasks.push(()=>DB.doc('config/geral').delete().catch(()=>{}));
     await batch(tasks,(i,n)=>toast(`Apagando… ${i}/${n}`));closeModal();toast('Dados apagados')},
   exemplo:b=>carregarExemplo(b),
   ok:async b=>{b.disabled=true;try{await confirmar.fn()}catch(e){}closeModal()}
@@ -657,6 +715,7 @@ document.addEventListener('input',e=>{const el=e.target;
   if(el.dataset.f!==undefined&&view==='chamada'){const d=getDraft();d[el.dataset.f]=el.value;d._dirty=true;chStatus()}
   if(el.hasAttribute('data-busca')){st.busca=el.value;renderLista()}});
 document.addEventListener('change',async e=>{const el=e.target;
+  if(el.hasAttribute&&el.hasAttribute('data-perfil')){const b=$('#uTurmas');if(b)b.style.display=el.value==='professor'?'':'none';return}
   if(el.dataset.ch==='t'){st.chT=el.value;remember();render()}
   else if(el.dataset.ch==='d'){if(el.value){st.chD=el.value;render()}}
   else if(el.dataset.m){st[el.dataset.m]=el.value;if(el.dataset.m==='fTurma'||el.dataset.m==='fTipo')renderLista();else render()}
@@ -669,6 +728,26 @@ document.addEventListener('change',async e=>{const el=e.target;
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,k=f.dataset.form,v=Object.fromEntries(new FormData(f)),btn=f.querySelector('button:not([type])');btn&&(btn.disabled=true);
   try{
+    if(k==='login'){const em=String(v.email).trim().toLowerCase(),u=S.usuarios.find(x=>String(x.email).toLowerCase()===em);const er=$('#lerr');
+      const fails=+(st._fails||0);if(fails>=5&&Date.now()<(st._lock||0)){er.textContent='Muitas tentativas. Aguarde 30 segundos.';btn.disabled=false;return}
+      let ok=false;if(u&&u.ativo!==false&&u.hash){const h=await hashPw(v.senha,u.salt);ok=h.hash===u.hash}
+      if(!ok){st._fails=fails+1;if(st._fails>=5)st._lock=Date.now()+30000;er.textContent=u&&u.ativo===false?'Este usuário está desativado.':'E-mail ou senha incorretos.';btn.disabled=false;return}
+      st._fails=0;saveSess({uid:u.id,ate:Date.now()+(v.lembrar?30:1)*864e5},!!v.lembrar);
+      try{await ref('usuarios',u.id).set({...strip(u),ultimoAcesso:new Date().toISOString()})}catch(x){}
+      toast(`Bem-vindo(a), ${primeiro(u.nome)}!`);render();return}
+    if(k==='setup'){if(S.usuarios.length){render();return}if(String(v.senha).length<8){$('#lerr').textContent='A senha precisa ter pelo menos 8 caracteres.';btn.disabled=false;return}
+      const id=uid(),h=await hashPw(v.senha);await put('usuarios',id,{nome:v.nome.trim(),email:String(v.email).trim().toLowerCase(),perfil:'master',ativo:true,turmaIds:[],salt:h.salt,hash:h.hash,criadoEm:today()});saveSess({uid:id,ate:Date.now()+30*864e5},true);toast('Usuário master criado');render();return}
+    if(k==='usuario'){if(!isMaster()){toast('Só o master gerencia usuários');return}const id=f.dataset.id||uid(),old=S.usuarios.find(x=>x.id===id)||{},em=String(v.email).trim().toLowerCase();
+      if(S.usuarios.some(x=>x.id!==id&&String(x.email).toLowerCase()===em)){toast('Já existe um usuário com este e-mail');btn.disabled=false;return}
+      const self=id===(me()||{}).id,pf=self?old.perfil:v.perfil;
+      if(old.perfil==='master'&&pf!=='master'&&S.usuarios.filter(y=>y.perfil==='master'&&y.ativo!==false).length<2){toast('Precisa existir pelo menos um master.');btn.disabled=false;return}
+      const o={...strip(old),nome:v.nome.trim(),email:em,perfil:pf,turmaIds:pf==='professor'?turmasAll().filter(t=>v['t_'+t.id]).map(t=>t.id):[],ativo:self?true:(f.dataset.id?!!v.ativo:true),criadoEm:old.criadoEm||today()};
+      if(v.senha){if(String(v.senha).length<8){toast('A senha precisa ter pelo menos 8 caracteres');btn.disabled=false;return}const h=await hashPw(v.senha);o.salt=h.salt;o.hash=h.hash}
+      if(!o.hash){toast('Defina uma senha');btn.disabled=false;return}
+      await put('usuarios',id,o);toast('Usuário salvo');closeModal();return}
+    if(k==='senha'){const u=me(),er=$('#perr');const h=await hashPw(v.atual,u.salt);if(h.hash!==u.hash){er.textContent='Senha atual incorreta.';btn.disabled=false;return}
+      if(v.nova!==v.nova2){er.textContent='As senhas novas não são iguais.';btn.disabled=false;return}if(String(v.nova).length<8){er.textContent='Mínimo de 8 caracteres.';btn.disabled=false;return}
+      const n=await hashPw(v.nova);await put('usuarios',u.id,{...strip(u),salt:n.salt,hash:n.hash});toast('Senha alterada');closeModal();return}
     if(k==='aluno'){const id=f.dataset.id||uid(),old=pessoa(id)||{};const o={...strip(old),nome:v.nome.trim(),turmaId:v.turmaId,tipo:v.tipo,telefone:v.telefone.trim(),nascimento:v.nascimento,responsavel:v.responsavel.trim(),obs:v.obs.trim(),criadoEm:old.criadoEm||today()};
       if(o.tipo==='visitante'&&!old.visitas)o.visitas=[o.criadoEm];await put('pessoas',id,o);toast('Salvo!');closeModal()}
     else if(k==='turma'){const nova=!f.dataset.id,id=f.dataset.id||uid(),old=turma(id)||{};const o={...strip(old),nome:v.nome.trim(),faixa:v.faixa.trim(),sala:v.sala.trim(),profId:v.profId,ordem:parseInt(v.ordem)||99};

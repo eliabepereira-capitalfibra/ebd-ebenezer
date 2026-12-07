@@ -11,6 +11,7 @@ Sistema de gestão da Escola Bíblica Dominical da IEADFAZ-Ebenezer, numa págin
 - **Modelos de mensagem** padrão e por turma, com variáveis como `{nome}`, `{turma}`, `{saudacao}`, `{proximo_domingo}` e prévia ao vivo.
 - **Pessoas**: alunos, visitantes (com conversão para aluno), turmas e professores; importação por lista colada.
 - **Tesouraria**, **pedido de revistas** e **escala de professores**.
+- **Login e usuários**: perfis Master, Secretaria e Professor (professor vê só as próprias turmas); senhas guardadas com PBKDF2. Funciona na versão do Claude, que tem o banco de dados.
 - **Ajustes**: nome da igreja e da escola, horário, limites de faltas (seguidas e no trimestre) e pontuação.
 
 ## Como roda
